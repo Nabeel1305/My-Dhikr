@@ -33,6 +33,7 @@ public class Bridge {
                 .putBoolean("remind", st.optBoolean("remind", true))
                 .putString("morning", st.optString("morning", "07:00"))
                 .putString("night", st.optString("night", "21:00"))
+                .putString("dayStart", st.optString("dayStart", "00:00"))   // when his dhikr day begins (Settings)
                 .putString("all", o.optJSONArray("all") != null ? o.getJSONArray("all").toString() : "[]")
                 .putString("left", o.optJSONArray("left") != null ? o.getJSONArray("left").toString() : "[]")
                 .putString("leftDate", today);

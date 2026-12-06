@@ -129,6 +129,9 @@ svg{display:block}
 .otd{margin-top:12px}
 .otd .row .v{color:var(--ink)}
 
+.resetall{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:18px 0 96px;padding:14px;border-radius:14px;border:1.5px solid #e5c9c4;background:#fff;color:#b0453a;font:inherit;font-weight:700;font-size:15px}
+.resetall:disabled{opacity:.4}
+.dayline{font-size:13px;color:var(--muted);margin-top:2px}
 /* ---------- settings ---------- */
 .set{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
 .si{display:flex;align-items:center;gap:12px;padding:15px 16px;border-top:1px solid var(--line)}
@@ -248,6 +251,7 @@ svg{display:block}
     <div class="wrap">
       <div class="sec"><h3>My dhikr</h3></div>
       <div class="list" id="list"></div>
+      <button class="resetall" id="resetAll"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 5v6h-6"/></svg>Reset all of today</button>
     </div>
   </section>
 
@@ -292,6 +296,12 @@ svg{display:block}
         <div class="si"><div class="l"><b>Night</b><span>If something is still left for today</span></div><input type="time" id="tNight"></div>
       </div>
       <p class="note" id="remNote">Reminders will pop up once this is installed as an app on your phone. In this test version your times are saved, but notifications can't be sent.</p>
+
+      <div class="sec"><h3>Your dhikr day</h3></div>
+      <div class="set">
+        <div class="si"><div class="l"><b>New day starts at</b><span id="dayTxt">12:00 AM (midnight)</span></div><input type="time" id="tDayStart"></div>
+      </div>
+      <p class="note" id="dayNote">Your counts go back to 0 at this time every day. Before it, you are still counting for the day before.</p>
 
       <div class="sec"><h3>Islamic date</h3></div>
       <div class="set">
@@ -430,7 +440,11 @@ const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
 const keyOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fromKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
-const todayKey = () => keyOf(new Date());
+// The dhikr day starts at the time chosen in Settings (midnight unless changed): before that time it is still yesterday's dhikr.
+const startMin = () => { let v = '00:00'; try { v = (S && S.settings && S.settings.dayStart) || '00:00'; } catch (e) {}   // (asked before S exists while the first data is made)
+  const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const dayNow = () => new Date(Date.now() - startMin() * 60000);
+const todayKey = () => keyOf(dayNow());
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 function seed() {
@@ -445,7 +459,7 @@ function seed() {
       mk("Ya Naafi'", 'يَا نَافِعُ', 41)
     ],
     log: {},
-    settings: { remind: true, morning: '07:00', night: '21:00', vibrate: true, vibTarget: true, sound: false, hijriAdj: 0 }
+    settings: { remind: true, morning: '07:00', night: '21:00', vibrate: true, vibTarget: true, sound: false, hijriAdj: 0, dayStart: '00:00' }
   };
 }
 let FRESH = false;
@@ -518,7 +532,7 @@ function ratioOn(k, filterId) {
 }
 function allDone(k, filterId) { const x = ratioOn(k, filterId); return x.n > 0 && x.done === x.n; }
 function streak(filterId) {
-  let d = new Date(), n = 0;
+  let d = dayNow(), n = 0;
   if (!allDone(keyOf(d), filterId)) d.setDate(d.getDate() - 1);
   while (allDone(keyOf(d), filterId)) { n++; d.setDate(d.getDate() - 1); }
   return n;
@@ -526,7 +540,7 @@ function streak(filterId) {
 function bestStreak(filterId) {
   const keys = Object.keys(S.log).sort();
   if (!keys.length) return 0;
-  let best = 0, run = 0, d = fromKey(keys[0]); const end = new Date();
+  let best = 0, run = 0, d = fromKey(keys[0]); const end = dayNow();
   while (d <= end) { if (allDone(keyOf(d), filterId)) { run++; best = Math.max(best, run); } else run = 0; d.setDate(d.getDate() + 1); }
   return best;
 }
@@ -577,8 +591,9 @@ function ringSVG(size, frac, done) {
 function renderToday() {
   const now = new Date(), h = now.getHours(), k = todayKey();
   $('hello').textContent = h < 12 ? 'Assalamu alaikum · Good morning' : h < 17 ? 'Assalamu alaikum · Good afternoon' : 'Assalamu alaikum · Good evening';
-  $('gDate').textContent = fmtG(now, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('hDate').textContent = hijri(now);
+  const dn = dayNow();
+  $('gDate').textContent = fmtG(dn, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('hDate').textContent = hijri(dn);
   const ds = active();
   const doneN = ds.filter(d => countOn(k, d.id) >= targetOn(k, d)).length;
   $('sumBig').textContent = ds.length ? (doneN === ds.length ? 'All done today · MashaAllah' : `${doneN} of ${ds.length} done`) : 'No dhikr yet';
@@ -920,6 +935,10 @@ function renderSettings() {
   $('swVibT').classList.toggle('on', s.vibTarget !== false);
   $('swSound').classList.toggle('on', s.sound);
   $('tMorning').value = s.morning; $('tNight').value = s.night;
+  const ds = s.dayStart || '00:00', h12 = t => { const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`; };
+  $('tDayStart').value = ds;
+  $('dayTxt').textContent = ds === '00:00' ? '12:00 AM (midnight) · 00:00' : ds === '12:00' ? '12:00 PM (midday) · 12:00' : `${h12(ds)} · ${ds}`;
+  $('dayNote').textContent = `Your day runs from ${h12(ds)} to ${h12(ds)} the next day (${ds} to ${ds}). Your counts go back to 0 at ${h12(ds)}; before then you are still counting for the day before.`;
   const a = s.hijriAdj || 0;
   $('hjToday').textContent = 'Today: ' + hijri(new Date());
   $('hjAdjTxt').textContent = a === 0 ? 'Calculated date, no change' : `Moved ${Math.abs(a)} day${Math.abs(a) > 1 ? 's' : ''} ${a > 0 ? 'later' : 'earlier'}`;
@@ -943,6 +962,18 @@ $('swVibT').onclick = () => { S.settings.vibTarget = S.settings.vibTarget === fa
 $('swSound').onclick = () => { S.settings.sound = !S.settings.sound; save(); renderSettings(); click(); };
 $('tMorning').onchange = e => { if (e.target.value) { S.settings.morning = e.target.value; save(); renderSettings(); } };
 $('tNight').onchange = e => { if (e.target.value) { S.settings.night = e.target.value; save(); renderSettings(); } };
+$('tDayStart').onchange = e => {
+  if (!e.target.value) return;
+  S.settings.dayStart = e.target.value; save(); lastDay = todayKey(); lastDone = false;
+  renderSettings(); syncNative(); toast('New day starts at ' + $('dayTxt').textContent.split(' · ')[0]);
+};
+$('resetAll').onclick = () => {
+  const k = todayKey();
+  if (!S.log[k] || !Object.keys(S.log[k]).length) { toast('Nothing to reset yet today'); return; }
+  confirmBox('Reset all of today?', 'Every dhikr’s count for today goes back to 0. Your other days are not touched.', 'Reset all', () => {
+    delete S.log[k]; save(); lastDone = false; refresh(); syncNative(); toast('Today is back to 0');
+  });
+};
 $('bkSave').onclick = async () => {
   const text = wrapBackup();
   try { if (window.DhikrNative && DhikrNative.shareBackup) { DhikrNative.shareBackup(text); return; } } catch (e) {}

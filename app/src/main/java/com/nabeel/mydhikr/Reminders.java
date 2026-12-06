@@ -53,7 +53,10 @@ public class Reminders extends BroadcastReceiver {
         if (action != null) return;   // boot / time change / app update
         SharedPreferences p = c.getSharedPreferences("dhikr", 0);
         if (!p.getBoolean("remind", true)) return;
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        // the dhikr day starts at the time he chose (midnight unless changed): before it, it is still the day before
+        int startMin = 0;
+        try { String[] hm = p.getString("dayStart", "00:00").split(":"); startMin = Integer.parseInt(hm[0]) * 60 + Integer.parseInt(hm[1]); } catch (Exception ignored) {}
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() - startMin * 60000L));
         if (today.equals(p.getString("doneDate", ""))) return;   // all done today: stay quiet
 
         List<String> left = names(today.equals(p.getString("leftDate", "")) ? p.getString("left", "[]") : p.getString("all", "[]"));
