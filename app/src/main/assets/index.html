@@ -166,7 +166,7 @@ svg{display:block}
 .ib svg{width:24px;height:24px}
 #counter .ttl{flex:1;text-align:center;font-weight:800;font-size:17px;line-height:1.25;padding:0 4px}
 #counter .ttl small{display:block;font-weight:600;font-size:12.5px;opacity:.8}
-#tapzone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation;user-select:none;-webkit-user-select:none;padding:12px 16px;position:relative}
+#tapzone{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;padding:12px 16px;position:relative}
 #cArab{font-size:30px;color:var(--green);text-align:center;line-height:1.6;margin-bottom:10px;min-height:10px;max-width:520px}
 .bigring{position:relative;width:min(74vw,300px);height:min(74vw,300px)}
 .bigring svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -177,6 +177,13 @@ svg{display:block}
 .bigring .done{margin-top:8px}
 .tapbg{position:absolute;inset:14%;border-radius:50%;background:radial-gradient(circle,#fff 0%,#fff 60%,rgba(255,255,255,0) 72%)}
 .hint{margin-top:16px;font-size:13px;color:var(--muted)}
+.modepill{margin-top:10px;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:20px;background:var(--mint);color:var(--green);font-weight:800;font-size:13px}
+.modepill svg{width:16px;height:16px}
+.bigring .num.drop{animation:drop .22s ease-out}
+@keyframes drop{0%{transform:translateY(-16px);opacity:.4}100%{transform:none;opacity:1}}
+.seg3{display:grid;grid-template-columns:1fr 1fr 1fr;background:#ebe6d8;border-radius:14px;padding:4px;gap:4px;margin:0 16px 14px}
+.seg3 button{padding:9px 4px;border-radius:11px;font-weight:800;font-size:14px;color:var(--muted)}
+.seg3 button.on{background:#fff;color:var(--green);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .ripple{position:absolute;border-radius:50%;background:rgba(20,122,93,.16);pointer-events:none;transform:translate(-50%,-50%) scale(0);animation:rip .5s ease-out forwards}
 @keyframes rip{to{transform:translate(-50%,-50%) scale(1);opacity:0}}
 .tools{display:flex;justify-content:center;gap:12px;padding:12px 16px calc(18px + env(safe-area-inset-bottom))}
@@ -316,6 +323,8 @@ svg{display:block}
 
       <div class="sec"><h3>Counting</h3></div>
       <div class="set">
+        <div class="si" style="border-top:0"><div class="l"><b>How to count</b><span>Tap the screen, swipe down, or either one</span></div></div>
+        <div class="seg3" id="countBy"><button data-cb="tap">Tap</button><button data-cb="swipe">Swipe down</button><button data-cb="both">Both</button></div>
         <div class="si"><div class="l"><b>Vibrate on each count</b><span>A light tap you can feel</span></div><button class="sw" id="swVib" aria-label="Vibrate"></button></div>
         <div class="si"><div class="l"><b>Vibrate when target is reached</b><span>Two long buzzes, so you know with your eyes closed. Three when all your dhikr for the day are done.</span></div><button class="sw" id="swVibT" aria-label="Vibrate at target"></button></div>
         <div class="si"><div class="l"><b>Click sound</b><span>A soft click on each count</span></div><button class="sw" id="swSound" aria-label="Sound"></button></div>
@@ -362,6 +371,7 @@ svg{display:block}
       </div>
     </div>
     <div class="hint" id="cHint">Tap anywhere here to count</div>
+    <button class="modepill" id="cMode"></button>
     <div class="celebrate" id="celebrate"></div>
   </div>
   <div class="tools">
@@ -459,7 +469,7 @@ function seed() {
       mk("Ya Naafi'", 'يَا نَافِعُ', 41)
     ],
     log: {},
-    settings: { remind: true, morning: '07:00', night: '21:00', vibrate: true, vibTarget: true, sound: false, hijriAdj: 0, dayStart: '00:00' }
+    settings: { remind: true, morning: '07:00', night: '21:00', vibrate: true, vibTarget: true, sound: false, hijriAdj: 0, dayStart: '00:00', countBy: 'both' }
   };
 }
 let FRESH = false;
@@ -732,7 +742,9 @@ function drawCounter() {
   arc.setAttribute('stroke-dashoffset', C * (1 - Math.min(1, c / t)));
   arc.setAttribute('stroke', done ? '#c69c45' : '#147a5d');
   $('cDone').classList.toggle('hidden', !done);
-  $('cHint').textContent = c === 0 ? 'Tap anywhere here to count' : done ? 'Keep going if you like, it all counts' : 'Tap anywhere here to count';
+  const how = { tap: 'Tap anywhere here to count', swipe: 'Swipe down anywhere here to count', both: 'Tap or swipe down here to count' }[countBy()];
+  $('cHint').textContent = done && c > 0 ? 'Keep going if you like, it all counts' : how;
+  $('cMode').innerHTML = MODE_ICON[countBy()] + MODE_NAME[countBy()];
 }
 function drawTools() {
   $('tVib').classList.toggle('off', !S.settings.vibrate);
@@ -774,16 +786,25 @@ function celebrate() {
   }
   setTimeout(() => (box.innerHTML = ''), 1500);
 }
-$('tapzone').addEventListener('pointerdown', e => {
-  if (!cur || e.button > 0) return;
-  const d = byId(cur), k = todayKey(), c = countOn(k, cur) + 1, t = d.target;
+// How a count is made: 'tap', 'swipe' (down) or 'both' (chosen in Settings or with the pill under the ring)
+const countBy = () => (['tap', 'swipe', 'both'].includes(S.settings.countBy) ? S.settings.countBy : 'both');
+const MODE_NAME = { tap: 'Counting by tap', swipe: 'Counting by swipe down', both: 'Counting by tap or swipe' };
+const MODE_ICON = {
+  tap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/></svg>',
+  swipe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M6 13l6 6 6-6"/></svg>',
+  both: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M16 5v13M12 14l4 4 4-4"/></svg>'
+};
+function setCountBy(m) { S.settings.countBy = m; save(); drawCounter(); if (tab === 'set') renderSettings(); }
+function addOne(x, y, swiped) {
+  const d = byId(cur), k = todayKey(), c = countOn(k, cur) + 1;
   setCount(cur, c);
   const z = $('tapzone').getBoundingClientRect();
   const rp = document.createElement('div'); rp.className = 'ripple';
   const sz = 160; rp.style.width = rp.style.height = sz + 'px';
-  rp.style.left = (e.clientX - z.left) + 'px'; rp.style.top = (e.clientY - z.top) + 'px';
+  rp.style.left = (x - z.left) + 'px'; rp.style.top = (y - z.top) + 'px';
   $('tapzone').appendChild(rp); setTimeout(() => rp.remove(), 520);
-  const n = $('cNum'); n.classList.add('bump'); setTimeout(() => n.classList.remove('bump'), 90);
+  const n = $('cNum'), cls = swiped ? 'drop' : 'bump';
+  n.classList.remove('drop', 'bump'); void n.offsetWidth; n.classList.add(cls); setTimeout(() => n.classList.remove(cls), 240);
   const nowDone = c >= targetOn(k, d);
   if (nowDone && !lastDone) {
     const all = allDone(k);
@@ -793,6 +814,36 @@ $('tapzone').addEventListener('pointerdown', e => {
   } else { buzz(12); click(); }
   lastDone = nowDone;
   drawCounter();
+}
+// One touch makes at most one count. A swipe counts as soon as the finger has gone far enough down,
+// so a steady run of swipes counts as quickly as the hand moves.
+const SWIPE = 36;       // pixels down
+let g = null;           // the touch in progress
+$('tapzone').addEventListener('pointerdown', e => {
+  if (!cur || e.button > 0 || e.target.closest('#cMode')) return;
+  if (g && g.id !== e.pointerId && g.counted) g = null;
+  g = { id: e.pointerId, x: e.clientX, y: e.clientY, counted: false };
+  try { $('tapzone').setPointerCapture(e.pointerId); } catch (_) {}
+  if (countBy() === 'tap') { g.counted = true; addOne(e.clientX, e.clientY, false); }
+});
+$('tapzone').addEventListener('pointermove', e => {
+  if (!g || g.id !== e.pointerId || g.counted || countBy() === 'tap') return;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (dy >= SWIPE && dy > Math.abs(dx) * 1.2) { g.counted = true; addOne(g.x, g.y, true); }
+});
+function endTouch(e) {
+  if (!g || g.id !== e.pointerId) return;
+  const moved = Math.hypot(e.clientX - g.x, e.clientY - g.y);
+  if (!g.counted && e.type === 'pointerup' && countBy() === 'both' && moved < 14) addOne(g.x, g.y, false);
+  else if (!g.counted && e.type === 'pointerup' && countBy() === 'swipe' && moved < 14) toast('Swipe down to count');
+  g = null;
+}
+$('tapzone').addEventListener('pointerup', endTouch);
+$('tapzone').addEventListener('pointercancel', endTouch);
+$('cMode').addEventListener('click', e => {
+  e.stopPropagation();
+  const next = { both: 'swipe', swipe: 'tap', tap: 'both' }[countBy()];
+  setCountBy(next); toast(MODE_NAME[next]);
 });
 $('tUndo').onclick = () => {
   if (!cur) return; const c = countOn(todayKey(), cur);
@@ -934,6 +985,7 @@ function renderSettings() {
   $('swVib').classList.toggle('on', s.vibrate);
   $('swVibT').classList.toggle('on', s.vibTarget !== false);
   $('swSound').classList.toggle('on', s.sound);
+  document.querySelectorAll('[data-cb]').forEach(b => b.classList.toggle('on', b.dataset.cb === countBy()));
   $('tMorning').value = s.morning; $('tNight').value = s.night;
   const ds = s.dayStart || '00:00', h12 = t => { const [h, m] = t.split(':').map(Number); return `${(h % 12) || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`; };
   $('tDayStart').value = ds;
@@ -959,6 +1011,7 @@ $('hjPlus').onclick = () => adjHijri(1);
 $('swRemind').onclick = () => { S.settings.remind = !S.settings.remind; save(); renderSettings(); };
 $('swVib').onclick = () => { S.settings.vibrate = !S.settings.vibrate; save(); renderSettings(); };
 $('swVibT').onclick = () => { S.settings.vibTarget = S.settings.vibTarget === false; save(); renderSettings(); if (S.settings.vibTarget) vibrate(TARGET_BUZZ); };
+document.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => setCountBy(b.dataset.cb));
 $('swSound').onclick = () => { S.settings.sound = !S.settings.sound; save(); renderSettings(); click(); };
 $('tMorning').onchange = e => { if (e.target.value) { S.settings.morning = e.target.value; save(); renderSettings(); } };
 $('tNight').onchange = e => { if (e.target.value) { S.settings.night = e.target.value; save(); renderSettings(); } };
